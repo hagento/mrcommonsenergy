@@ -23,10 +23,12 @@ convertEdgeBuildings <- function(x, subtype, subset) {
 
   remYearsHist <- seq(1990, 2150, 5)
 
-  # Create data for any missing scenarios (i.e. not in x) by duplication of the SSP2 data.
+  # Create data for any missing scenarios (i.e. not in x) by duplication of the data
+  # of their base SSP (e.g. SSP3 for SSP3fixAC) if available, otherwise of SSP2.
+  xBase <- toolEdgeBuildingsBaseScenario(subset, getNames(x, dim = "scenario"))
   xAdd <- purrr::map(subset[!subset %in% getNames(x, dim = "scenario")], function(scen) {
-    message(glue::glue("Adding {scen} stationary data as copy of SSP2."))
-    setItems(x[, , "SSP2"], 3.1, scen)
+    message(glue::glue("Adding {scen} stationary data as copy of {xBase[[scen]]}."))
+    setItems(x[, , xBase[[scen]]], 3.1, scen)
   }) %>%
     mbind()
   # Select scenarios
@@ -54,10 +56,13 @@ convertEdgeBuildings <- function(x, subtype, subset) {
     #--- Load the Weights
     ## First load the GDP data for scenarios for which there exist GDP data.
     ## Set average2020 to False to get yearly data as far as possible.
-    gdpScen <- subset[subset %in% mrdrivers::toolGetScenarioDefinition(driver = "GDP", aslist = TRUE)$scenario]
-    wg <- calcOutput("GDP", scenario = unique(c("SSP2", gdpScen)), average2020 = FALSE, aggregate = FALSE)
-    ## For scenarios for which no specific GDP data exists, use SSP2 data.
-    wgAdd <- purrr::map(subset[!subset %in% gdpScen], ~ setItems(wg[, , "SSP2"], 3, .x)) %>% mbind()
+    ## For scenarios for which no specific GDP data exists, use the data of their
+    ## base SSP (e.g. SSP3 for SSP3fixAC) if available, otherwise SSP2 data.
+    gdpBase <- toolEdgeBuildingsBaseScenario(
+      subset, mrdrivers::toolGetScenarioDefinition(driver = "GDP", aslist = TRUE)$scenario
+    )
+    wg <- calcOutput("GDP", scenario = unique(c("SSP2", gdpBase)), average2020 = FALSE, aggregate = FALSE)
+    wgAdd <- purrr::map(subset[!subset %in% getNames(wg)], ~ setItems(wg[, , gdpBase[[.x]]], 3, .x)) %>% mbind()
     wg <- mbind(wg, wgAdd) %>% mselect(variable = subset)
 
     #--- Load final energy data
@@ -181,14 +186,17 @@ convertEdgeBuildings <- function(x, subtype, subset) {
     regionCol <- which(names(mapping) == "RegionCodeEUR_ETP")
     isoCol <- which(names(mapping) == "CountryCode")
 
-    popScen <- subset[subset %in% mrdrivers::toolGetScenarioDefinition(driver = "Population", aslist = TRUE)$scenario]
+    ## For scenarios for which no specific Population data exists, use the data of
+    ## their base SSP (e.g. SSP3 for SSP3fixAC) if available, otherwise SSP2 data.
+    popBase <- toolEdgeBuildingsBaseScenario(
+      subset, mrdrivers::toolGetScenarioDefinition(driver = "Population", aslist = TRUE)$scenario
+    )
     wp <- calcOutput("Population",
-      scenario = unique(c("SSP2", popScen)),
+      scenario = unique(c("SSP2", popBase)),
       years = remYearsHist,
       aggregate = FALSE
     )
-    ## For scenarios for which no specific Population data exists, use SSP2 data.
-    wpAdd <- purrr::map(subset[!subset %in% popScen], ~ setItems(wp[, , "SSP2"], 3, .x)) %>% mbind()
+    wpAdd <- purrr::map(subset[!subset %in% getNames(wp)], ~ setItems(wp[, , popBase[[.x]]], 3, .x)) %>% mbind()
     wp <- mbind(wp, wpAdd) %>% mselect(variable = subset)
     getSets(wp) <- gsub("variable", "scenario", getSets(wp))
 

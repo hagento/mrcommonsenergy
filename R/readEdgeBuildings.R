@@ -11,7 +11,7 @@ readEdgeBuildings <- function(subtype = c("FE", "Floorspace"), subset) {
   subtype <- match.arg(subtype)
 
   # input data version
-  ver <- "2.11"
+  ver <- "2.12_bottomupImpacts"
   data <- read.csv(file.path(ver, "EDGE_buildings.csv"), comment.char = "*")
   data <- as.magpie(data)
 
@@ -26,7 +26,7 @@ readEdgeBuildings <- function(subtype = c("FE", "Floorspace"), subset) {
     # Extract RCP scenarios from the scenario column if any are present
     if (length(rcpScens) >= 1) {
       dataRcp <- do.call(mbind, lapply(rcpScens, function(rcp) {
-        tmp <- mselect(data, scenario = grep(rcp, getItems(data, dim = "scenario"), value = TRUE))
+        tmp <- mselect(data, scenario = grep(paste0("_", rcp, "$"), getItems(data, dim = "scenario"), value = TRUE))
         getNames(tmp, dim = "rcp") <- if (grepl("rcp\\d$", rcp)) paste0(rcp, "0") else gsub("_", "", rcp)
         getNames(tmp, dim = "scenario") <- gsub("_rcp\\d_*\\d*", "", getNames(tmp, dim = "scenario"))
         return(tmp)
@@ -44,6 +44,13 @@ readEdgeBuildings <- function(subtype = c("FE", "Floorspace"), subset) {
 
   if (subtype == "Floorspace") {
     data <- mselect(data, variable = grep("^floorspace", getItems(data, dim = "variable"), value = TRUE))
+
+    # floor space does not depend on the climate scenario: keep one column per
+    # scenario (the one without RCP suffix if available) to avoid duplicated names
+    scens <- getItems(data, dim = "scenario")
+    scens <- scens[order(grepl("_rcp", scens))]
+    data <- mselect(data, scenario = scens[!duplicated(gsub("_rcp.*$", "", scens))])
+
     getNames(data, dim = "scenario") <- gsub("_rcp.*$", "", getNames(data, dim = "scenario"))
     getNames(data, dim = "variable") <- gsub("^floorspace_(\\w+)$", "\\1", getNames(data, dim = "variable"))
     getNames(data, dim = "variable") <- gsub("^floorspace$", "buildings", getNames(data, dim = "variable"))

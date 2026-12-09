@@ -22,15 +22,17 @@ calcFloorspace <- function(scenario, onlyTotal = FALSE, perCap = FALSE) {
   }
 
   if (perCap) {
-    popScen <- scenario[scenario %in% mrdrivers::toolGetScenarioDefinition(driver = "Population",
-                                                                           aslist = TRUE)$scenario]
+    ## For scenarios for which no specific Population data exists, use the data of
+    ## their base SSP (e.g. SSP3 for SSP3fixAC) if available, otherwise SSP2 data.
+    popBase <- toolEdgeBuildingsBaseScenario(
+      scenario, mrdrivers::toolGetScenarioDefinition(driver = "Population", aslist = TRUE)$scenario
+    )
     pop <- calcOutput("Population",
-      scenario = unique(c("SSP2", popScen)),
+      scenario = unique(c("SSP2", popBase)),
       years = getYears(data),
       aggregate = FALSE
     )
-    ## For scenarios for which no specific Population data exists, use SSP2 data.
-    popAdd <- purrr::map(scenario[!scenario %in% popScen], ~ setItems(pop[, , "SSP2"], 3, .x)) %>%
+    popAdd <- purrr::map(scenario[!scenario %in% getNames(pop)], ~ setItems(pop[, , popBase[[.x]]], 3, .x)) %>%
       mbind()
     pop <- pop %>%
       mbind(popAdd) %>%
